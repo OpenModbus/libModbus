@@ -226,11 +226,16 @@ static void modbus_process_frame(ModbusSlave *slave) {
  * @param slave Slave instance
  */
 void modbus_slave_poll(ModbusSlave *slave) {
-    if (!slave->frame_available) return;
-
 #ifndef MODBUS_DOUBLE_BUFFER
     slave->processing_frame = true;
 #endif
+    if (!slave->frame_available) {
+#ifndef MODBUS_DOUBLE_BUFFER
+        slave->processing_frame = false;
+#endif
+        return;
+    }
+
     slave->frame_available = false;
 
     modbus_process_frame(slave);

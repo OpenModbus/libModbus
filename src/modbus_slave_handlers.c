@@ -196,8 +196,9 @@ ModbusExceptionCode handle_write_multiple_coils(ModbusSlave *slave, uint8_t *res
     uint16_t count      = modbus_be16_get(&slave->frame[4]);
     uint8_t  byte_count = slave->frame[6];
 
-    if (count < 0x0001 || count > 0x07B0) return MODBUS_EX_ILLEGAL_DATA_VALUE;
-    if (byte_count != (count + 7) / 8)    return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (count < 0x0001 || count > 0x07B0)                        return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (byte_count != (count + 7) / 8)                           return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (slave->frame_len < (uint16_t)(9u + byte_count))          return MODBUS_EX_ILLEGAL_DATA_VALUE;
 
     ModbusExceptionCode ex = slave->config.write_multiple_coils(addr, count, &slave->frame[7]);
     if (ex != MODBUS_EX_NONE) return ex;
@@ -227,8 +228,9 @@ ModbusExceptionCode handle_write_multiple_registers(ModbusSlave *slave, uint8_t 
     uint16_t count      = modbus_be16_get(&slave->frame[4]);
     uint8_t  byte_count = slave->frame[6];
 
-    if (count < 0x0001 || count > 0x007B) return MODBUS_EX_ILLEGAL_DATA_VALUE;
-    if (byte_count != count * 2)           return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (count < 0x0001 || count > 0x007B)                        return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (byte_count != count * 2)                                 return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (slave->frame_len < (uint16_t)(9u + byte_count))          return MODBUS_EX_ILLEGAL_DATA_VALUE;
 
     ModbusExceptionCode ex = slave->config.write_multiple_registers(addr, count, &slave->frame[7]);
     if (ex != MODBUS_EX_NONE) return ex;
@@ -289,9 +291,10 @@ ModbusExceptionCode handle_read_write_multiple_registers(ModbusSlave *slave, uin
     uint16_t write_count      = modbus_be16_get(&slave->frame[8]);
     uint8_t  write_byte_count = slave->frame[10];
 
-    if (read_count < 0x0001  || read_count > 0x007D)  return MODBUS_EX_ILLEGAL_DATA_VALUE;
-    if (write_count < 0x0001 || write_count > 0x0079)  return MODBUS_EX_ILLEGAL_DATA_VALUE;
-    if (write_byte_count != write_count * 2)            return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (read_count < 0x0001  || read_count > 0x007D)             return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (write_count < 0x0001 || write_count > 0x0079)            return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (write_byte_count != write_count * 2)                     return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (slave->frame_len < (uint16_t)(13u + write_byte_count))   return MODBUS_EX_ILLEGAL_DATA_VALUE;
 
     ModbusExceptionCode ex = slave->config.read_write_multiple_registers(
         read_addr, read_count, write_addr, write_count,
