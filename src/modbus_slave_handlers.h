@@ -1,8 +1,11 @@
+/*
+ * INTERNAL HEADER — do not include from user code.
+ * Handler functions are declared extern in modbus_slave.c.
+ */
 #ifndef MODBUS_SLAVE_HANDLERS_H
 #define MODBUS_SLAVE_HANDLERS_H
 
 #include "modbus_slave.h"
-
 #include <stdint.h>
 
 ModbusExceptionCode handle_read_coils(ModbusSlave *slave, uint8_t *response, uint16_t *response_len);
@@ -17,6 +20,5 @@ ModbusExceptionCode handle_write_multiple_registers(ModbusSlave *slave, uint8_t 
 
 ModbusExceptionCode handle_mask_write_register(ModbusSlave *slave, uint8_t *response, uint16_t *response_len);
 ModbusExceptionCode handle_read_write_multiple_registers(ModbusSlave *slave, uint8_t *response, uint16_t *response_len);
-
 
 #endif /* MODBUS_SLAVE_HANDLERS_H */

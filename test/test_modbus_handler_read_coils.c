@@ -1,144 +1,137 @@
 #include "unity_fixture.h"
 #include "modbus_slave.h"
-#include "modbus_slave_handlers.h"
-
-#include <string.h>
+#include "test_helpers.h"
 
 TEST_GROUP(modbus_handler_read_coils);
 
-static ModbusSlave slave;
+static ModbusSlave      slave;
 static ModbusSlaveConfig config;
 
-// Mock callbacks
-static uint16_t last_coil_addr, last_coil_count;
+static uint16_t last_addr;
+static uint16_t last_count;
+static bool     trigger_addr_error;
+static bool     trigger_device_failure;
 
-/**
- * Mock transmit function
- */
-static void mock_write(const uint8_t *data, uint16_t length) {
-    // Do nothing for tests
-    (void)(data);
-    (void)(length);
-}
-
-static ModbusExceptionCode mock_read_coils(uint16_t addr, uint16_t count, uint8_t *dest) {
-    last_coil_addr = addr;
-    last_coil_count = count;
-    
-    if (addr > 1000) return MODBUS_EX_ILLEGAL_DATA_ADDRESS;
-    if (count > 200) return MODBUS_EX_ILLEGAL_DATA_ADDRESS;
-    
-    // Provide some test data
-    for (int i = 0; i < (count + 7) / 8; i++) {
-        dest[i] = 0xAA; // 10101010 pattern
-    }
+static ModbusExceptionCode mock_read_coils(uint16_t addr, uint16_t count,
+                                           uint8_t *dest)
+{
+    last_addr  = addr;
+    last_count = count;
+    if (trigger_device_failure) return MODBUS_EX_SLAVE_DEVICE_FAILURE;
+    if (trigger_addr_error)     return MODBUS_EX_ILLEGAL_DATA_ADDRESS;
+    memset(dest, 0xAB, (count + 7u) / 8u);
     return MODBUS_EX_NONE;
 }
 
-TEST_SETUP(modbus_handler_read_coils) {
-    memset(&slave, 0, sizeof(slave));
-    memset(&config, 0, sizeof(config));
-    config.address = 0x01;
-    config.read_coils = mock_read_coils;
-    config.write = mock_write;
-    
-    modbus_slave_init(&slave, &config);
-    
-    // Reset test variables
-    last_coil_addr = last_coil_count = 0;
+TEST_SETUP(modbus_handler_read_coils)
+{
+    setup_slave(&slave, &config);
+    config.read_coils    = mock_read_coils;
+    slave.config         = config;
+    last_addr = last_count = 0;
+    trigger_addr_error     = false;
+    trigger_device_failure = false;
 }
 
 TEST_TEAR_DOWN(modbus_handler_read_coils) {}
 
-/**
- * Test read coils handler with valid request
+/* --- valid request -------------------------------------------------------- */
+
+/*
+ * Read 16 coils (0x0010) starting at address 0x0100.
+ * Response: [addr][0x01][byte_count=2][0xAB][0xAB][crc×2]  — 7 bytes total.
  */
-TEST(modbus_handler_read_coils, test_handle_read_coils_valid) {
-    // Build read coils request: addr 0x0100, count 0x0010
-    uint8_t request[] = {0x01, 0x01, 0x01, 0x00, 0x00, 0x10};
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_coils(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_NONE, result);
-    TEST_ASSERT_EQUAL(0x0100, last_coil_addr);
-    TEST_ASSERT_EQUAL(0x0010, last_coil_count);
-    TEST_ASSERT_EQUAL(0x01, response[0]); // Function code
-    TEST_ASSERT_EQUAL(0x02, response[1]); // Byte count (16 coils = 2 bytes)
-    TEST_ASSERT_EQUAL(0xAA, response[2]); // Coil data byte 1
-    TEST_ASSERT_EQUAL(0xAA, response[3]); // Coil data byte 2
-    TEST_ASSERT_EQUAL(4, response_len); // func + byte_count + 2 data bytes
+TEST(modbus_handler_read_coils, test_read_coils_valid)
+{
+    uint8_t pdu[] = {0x01, 0x01, 0x00, 0x00, 0x10};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+
+    TEST_ASSERT_TRUE(g_tx_called);
+    TEST_ASSERT_EQUAL(7, g_tx_len);
+    TEST_ASSERT_EQUAL_HEX8(TEST_SLAVE_ADDR, g_tx_buf[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x01,            g_tx_buf[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x02,            g_tx_buf[2]); /* byte count */
+    TEST_ASSERT_EQUAL_HEX8(0xAB,            g_tx_buf[3]);
+    TEST_ASSERT_EQUAL_HEX8(0xAB,            g_tx_buf[4]);
+    TEST_ASSERT_TRUE(response_crc_valid());
+
+    TEST_ASSERT_EQUAL_HEX16(0x0100, last_addr);
+    TEST_ASSERT_EQUAL(16, last_count);
 }
 
-/**
- * Test read coils handler with unsupported function
- */
-TEST(modbus_handler_read_coils, test_handle_read_coils_unsupported) {
+/* --- frame length validation ---------------------------------------------- */
+
+/* PDU has only 3 bytes (FC + addr_hi + addr_lo), missing qty — frame too short */
+TEST(modbus_handler_read_coils, test_read_coils_frame_too_short)
+{
+    uint8_t pdu[] = {0x01, 0x00, 0x00};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x01, MODBUS_EX_ILLEGAL_DATA_VALUE);
+}
+
+/* --- null callback -------------------------------------------------------- */
+
+TEST(modbus_handler_read_coils, test_read_coils_null_callback)
+{
     slave.config.read_coils = NULL;
-    
-    uint8_t request[] = {0x01, 0x01, 0x00, 0x00, 0x00, 0x10};
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_coils(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_ILLEGAL_FUNCTION, result);
+    uint8_t pdu[] = {0x01, 0x00, 0x00, 0x00, 0x01};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x01, MODBUS_EX_ILLEGAL_FUNCTION);
 }
 
-/**
- * Test read coils handler with invalid coil count (too low)
- */
-TEST(modbus_handler_read_coils, test_handle_read_coils_invalid_count_low) {
-    uint8_t request[] = {0x01, 0x01, 0x00, 0x00, 0x00, 0x00}; // Count = 0
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_coils(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_ILLEGAL_DATA_VALUE, result);
+/* --- count validation ----------------------------------------------------- */
+
+TEST(modbus_handler_read_coils, test_read_coils_count_zero)
+{
+    uint8_t pdu[] = {0x01, 0x00, 0x00, 0x00, 0x00}; /* count = 0 */
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x01, MODBUS_EX_ILLEGAL_DATA_VALUE);
 }
 
-/**
- * Test read coils handler with invalid coil count (too high)
- */
-TEST(modbus_handler_read_coils, test_handle_read_coils_invalid_count_high) {
-    uint8_t request[] = {0x01, 0x01, 0x00, 0x00, 0x07, 0xD1}; // Count = 2001
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_coils(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_ILLEGAL_DATA_VALUE, result);
+TEST(modbus_handler_read_coils, test_read_coils_count_exceeds_max)
+{
+    uint8_t pdu[] = {0x01, 0x00, 0x00, 0x07, 0xD1}; /* count = 2001 */
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x01, MODBUS_EX_ILLEGAL_DATA_VALUE);
 }
 
-/**
- * Test read coils handler with callback returning address error
- */
-TEST(modbus_handler_read_coils, test_handle_read_coils_address_error) {
-    // Mock will return address error for addr > 1000
-    uint8_t request[] = {0x01, 0x01, 0x03, 0xE8, 0x00, 0x01}; // Addr = 1000
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_coils(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_NONE, result);
-    
-    // Now test with addr > 1000
-    request[2] = 0x03; request[3] = 0xE9; // Addr = 1001
-    memcpy(slave.frame, request, sizeof(request));
-    
-    result = handle_read_coils(&slave, response, &response_len);
-    TEST_ASSERT_EQUAL(MODBUS_EX_ILLEGAL_DATA_ADDRESS, result);
+TEST(modbus_handler_read_coils, test_read_coils_count_at_max)
+{
+    /* count = 2000 (0x07D0) — must be accepted */
+    uint8_t pdu[] = {0x01, 0x00, 0x00, 0x07, 0xD0};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    TEST_ASSERT_TRUE(g_tx_called);
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_tx_buf[1]); /* FC, not exception */
+    TEST_ASSERT_TRUE(response_crc_valid());
+    TEST_ASSERT_EQUAL(2000, last_count);
+}
+
+TEST(modbus_handler_read_coils, test_read_coils_count_at_min)
+{
+    /* count = 1 — must be accepted */
+    uint8_t pdu[] = {0x01, 0x00, 0x00, 0x00, 0x01};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    TEST_ASSERT_TRUE(g_tx_called);
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_tx_buf[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_tx_buf[2]); /* byte count = ceil(1/8) = 1 */
+    TEST_ASSERT_TRUE(response_crc_valid());
+    TEST_ASSERT_EQUAL(1, last_count);
+}
+
+/* --- callback exceptions -------------------------------------------------- */
+
+TEST(modbus_handler_read_coils, test_read_coils_callback_addr_error)
+{
+    trigger_addr_error = true;
+    uint8_t pdu[] = {0x01, 0x00, 0x00, 0x00, 0x01};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x01, MODBUS_EX_ILLEGAL_DATA_ADDRESS);
+}
+
+TEST(modbus_handler_read_coils, test_read_coils_callback_device_failure)
+{
+    trigger_device_failure = true;
+    uint8_t pdu[] = {0x01, 0x00, 0x00, 0x00, 0x01};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x01, MODBUS_EX_SLAVE_DEVICE_FAILURE);
 }

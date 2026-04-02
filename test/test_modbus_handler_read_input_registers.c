@@ -1,137 +1,138 @@
 #include "unity_fixture.h"
 #include "modbus_slave.h"
-#include "modbus_slave_handlers.h"
-
-#include <string.h>
+#include "test_helpers.h"
 
 TEST_GROUP(modbus_handler_read_input_registers);
 
-static ModbusSlave slave;
+static ModbusSlave       slave;
 static ModbusSlaveConfig config;
 
-// Mock callbacks
-static uint16_t last_input_reg_addr, last_input_reg_count;
+static uint16_t last_addr;
+static uint16_t last_count;
+static bool     trigger_addr_error;
+static bool     trigger_device_failure;
 
-/**
- * Mock transmit function
- */
-static void mock_write(const uint8_t *data, uint16_t length) {
-    // Do nothing for tests
-    (void)(data);
-    (void)(length);
-}
-
-static ModbusExceptionCode mock_read_input_registers(uint16_t addr, uint16_t count, uint8_t *dest) {
-    last_input_reg_addr = addr;
-    last_input_reg_count = count;
-    
-    if (addr > 1000) return MODBUS_EX_ILLEGAL_DATA_ADDRESS;
-    if (count > 125) return MODBUS_EX_ILLEGAL_DATA_ADDRESS;
-    
-    // Provide some test data
-    for (int i = 0; i < count; i++) {
-        modbus_be16_set(&dest[i * 2], 2000 + i);
-    }
+static ModbusExceptionCode mock_read_input_registers(uint16_t addr, uint16_t count,
+                                                     uint8_t *dest)
+{
+    last_addr  = addr;
+    last_count = count;
+    if (trigger_device_failure) return MODBUS_EX_SLAVE_DEVICE_FAILURE;
+    if (trigger_addr_error)     return MODBUS_EX_ILLEGAL_DATA_ADDRESS;
+    for (uint16_t i = 0; i < count; i++)
+        modbus_be16_set(&dest[i * 2u], (uint16_t)(i + 1u));
     return MODBUS_EX_NONE;
 }
 
-TEST_SETUP(modbus_handler_read_input_registers) {
-    memset(&slave, 0, sizeof(slave));
-    memset(&config, 0, sizeof(config));
-    config.address = 0x01;
+TEST_SETUP(modbus_handler_read_input_registers)
+{
+    setup_slave(&slave, &config);
     config.read_input_registers = mock_read_input_registers;
-    config.write = mock_write;
-    
-    modbus_slave_init(&slave, &config);
-    
-    // Reset test variables
-    last_input_reg_addr = last_input_reg_count = 0;
+    slave.config                = config;
+    last_addr = last_count      = 0;
+    trigger_addr_error          = false;
+    trigger_device_failure      = false;
 }
 
 TEST_TEAR_DOWN(modbus_handler_read_input_registers) {}
 
-/**
- * Test read input registers handler with valid request
+/* --- valid request -------------------------------------------------------- */
+
+/*
+ * Read 2 input registers starting at address 0x0020.
+ * Mock fills register 0 = 0x0001, register 1 = 0x0002.
+ * Response: [addr][0x04][byte_count=4][0x00][0x01][0x00][0x02][crc×2]  — 9 bytes.
  */
-TEST(modbus_handler_read_input_registers, test_handle_read_input_registers_valid) {
-    // Build read input registers request: addr 0x0200, count 0x0002
-    uint8_t request[] = {0x01, 0x04, 0x02, 0x00, 0x00, 0x02};
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_input_registers(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_NONE, result);
-    TEST_ASSERT_EQUAL(0x0200, last_input_reg_addr);
-    TEST_ASSERT_EQUAL(0x0002, last_input_reg_count);
-    TEST_ASSERT_EQUAL(0x04, response[0]); // Function code
-    TEST_ASSERT_EQUAL(0x04, response[1]); // Byte count (2 registers = 4 bytes)
-    TEST_ASSERT_EQUAL(2000, modbus_be16_get(&response[2])); // Register 1
-    TEST_ASSERT_EQUAL(2001, modbus_be16_get(&response[4])); // Register 2
-    TEST_ASSERT_EQUAL(6, response_len); // func + byte_count + 4 data bytes
+TEST(modbus_handler_read_input_registers, test_read_input_registers_valid)
+{
+    uint8_t pdu[] = {0x04, 0x00, 0x20, 0x00, 0x02};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+
+    TEST_ASSERT_TRUE(g_tx_called);
+    TEST_ASSERT_EQUAL(9, g_tx_len);
+    TEST_ASSERT_EQUAL_HEX8(TEST_SLAVE_ADDR, g_tx_buf[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x04,            g_tx_buf[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x04,            g_tx_buf[2]); /* byte count = 4 */
+    TEST_ASSERT_EQUAL_HEX8(0x00,            g_tx_buf[3]);
+    TEST_ASSERT_EQUAL_HEX8(0x01,            g_tx_buf[4]);
+    TEST_ASSERT_EQUAL_HEX8(0x00,            g_tx_buf[5]);
+    TEST_ASSERT_EQUAL_HEX8(0x02,            g_tx_buf[6]);
+    TEST_ASSERT_TRUE(response_crc_valid());
+
+    TEST_ASSERT_EQUAL_HEX16(0x0020, last_addr);
+    TEST_ASSERT_EQUAL(2, last_count);
 }
 
-/**
- * Test read input registers handler with unsupported function
- */
-TEST(modbus_handler_read_input_registers, test_handle_read_input_registers_unsupported) {
+/* --- frame length validation ---------------------------------------------- */
+
+TEST(modbus_handler_read_input_registers, test_read_input_registers_frame_too_short)
+{
+    uint8_t pdu[] = {0x04, 0x00, 0x00};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x04, MODBUS_EX_ILLEGAL_DATA_VALUE);
+}
+
+/* --- null callback -------------------------------------------------------- */
+
+TEST(modbus_handler_read_input_registers, test_read_input_registers_null_callback)
+{
     slave.config.read_input_registers = NULL;
-    
-    uint8_t request[] = {0x01, 0x04, 0x00, 0x00, 0x00, 0x02};
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_input_registers(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_ILLEGAL_FUNCTION, result);
+    uint8_t pdu[] = {0x04, 0x00, 0x00, 0x00, 0x01};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x04, MODBUS_EX_ILLEGAL_FUNCTION);
 }
 
-/**
- * Test read input registers handler with invalid register count (too low)
- */
-TEST(modbus_handler_read_input_registers, test_handle_read_input_registers_invalid_count_low) {
-    uint8_t request[] = {0x01, 0x04, 0x00, 0x00, 0x00, 0x00}; // Count = 0
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_input_registers(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_ILLEGAL_DATA_VALUE, result);
+/* --- count validation ----------------------------------------------------- */
+
+TEST(modbus_handler_read_input_registers, test_read_input_registers_count_zero)
+{
+    uint8_t pdu[] = {0x04, 0x00, 0x00, 0x00, 0x00};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x04, MODBUS_EX_ILLEGAL_DATA_VALUE);
 }
 
-/**
- * Test read input registers handler with invalid register count (too high)
- */
-TEST(modbus_handler_read_input_registers, test_handle_read_input_registers_invalid_count_high) {
-    uint8_t request[] = {0x01, 0x04, 0x00, 0x00, 0x00, 0x7E}; // Count = 126
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_input_registers(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_ILLEGAL_DATA_VALUE, result);
+TEST(modbus_handler_read_input_registers, test_read_input_registers_count_exceeds_max)
+{
+    uint8_t pdu[] = {0x04, 0x00, 0x00, 0x00, 0x7E}; /* count = 126 */
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x04, MODBUS_EX_ILLEGAL_DATA_VALUE);
 }
 
-/**
- * Test read input registers handler with callback returning address error
- */
-TEST(modbus_handler_read_input_registers, test_handle_read_input_registers_address_error) {
-    // Mock will return address error for addr > 1000
-    uint8_t request[] = {0x01, 0x04, 0x03, 0xE9, 0x00, 0x01}; // Addr = 1001
-    memcpy(slave.frame, request, sizeof(request));
-    slave.frame_len = sizeof(request);
-    
-    uint8_t response[256];
-    uint16_t response_len = 0;
-    ModbusExceptionCode result = handle_read_input_registers(&slave, response, &response_len);
-    
-    TEST_ASSERT_EQUAL(MODBUS_EX_ILLEGAL_DATA_ADDRESS, result);
+TEST(modbus_handler_read_input_registers, test_read_input_registers_count_at_max)
+{
+    uint8_t pdu[] = {0x04, 0x00, 0x00, 0x00, 0x7D}; /* count = 125 */
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    TEST_ASSERT_TRUE(g_tx_called);
+    TEST_ASSERT_EQUAL_HEX8(0x04, g_tx_buf[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xFA, g_tx_buf[2]); /* byte count = 250 */
+    TEST_ASSERT_TRUE(response_crc_valid());
+    TEST_ASSERT_EQUAL(125, last_count);
+}
+
+TEST(modbus_handler_read_input_registers, test_read_input_registers_count_at_min)
+{
+    uint8_t pdu[] = {0x04, 0x00, 0x00, 0x00, 0x01};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    TEST_ASSERT_TRUE(g_tx_called);
+    TEST_ASSERT_EQUAL_HEX8(0x04, g_tx_buf[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x02, g_tx_buf[2]);
+    TEST_ASSERT_TRUE(response_crc_valid());
+}
+
+/* --- callback exceptions -------------------------------------------------- */
+
+TEST(modbus_handler_read_input_registers, test_read_input_registers_callback_addr_error)
+{
+    trigger_addr_error = true;
+    uint8_t pdu[] = {0x04, 0x00, 0x00, 0x00, 0x01};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x04, MODBUS_EX_ILLEGAL_DATA_ADDRESS);
+}
+
+TEST(modbus_handler_read_input_registers, test_read_input_registers_callback_device_failure)
+{
+    trigger_device_failure = true;
+    uint8_t pdu[] = {0x04, 0x00, 0x00, 0x00, 0x01};
+    send_request(&slave, TEST_SLAVE_ADDR, pdu, sizeof(pdu));
+    assert_exception_response(0x04, MODBUS_EX_SLAVE_DEVICE_FAILURE);
 }

@@ -40,10 +40,8 @@ typedef enum {
     MODBUS_FC_WRITE_MULTIPLE_COILS      = 0x0F,
     MODBUS_FC_WRITE_MULTIPLE_REGISTERS  = 0x10,
 
-    MODBUS_FC_READ_EXCEPTION_STATUS     = 0x07,
-    MODBUS_FC_DIAGNOSTICS               = 0x08,
-    MODBUS_FC_READ_WRITE_MULTIPLE_REGS  = 0x17,
     MODBUS_FC_MASK_WRITE_REGISTER       = 0x16,
+    MODBUS_FC_READ_WRITE_MULTIPLE_REGS  = 0x17,
 } ModbusFunctionCode;
 
 /*==============================
@@ -82,9 +80,9 @@ typedef ModbusExceptionCode (*ModbusReadWriteMultipleRegistersCb)(
 ==============================*/
 typedef struct {
     uint8_t address;
-    
+
     void (*write)(const uint8_t *data, uint16_t length);
-    
+
     ModbusReadCoilsCb                   read_coils;
     ModbusReadDiscreteInputsCb          read_discrete_inputs;
     ModbusReadHoldingRegistersCb        read_holding_registers;
@@ -105,20 +103,35 @@ typedef struct {
 typedef struct {
     ModbusSlaveConfig config;
     volatile ModbusState state;
-    uint8_t frame[MODBUS_MAX_FRAME_LENGTH];
-    volatile uint16_t frame_len;
-    volatile bool frame_ok;
-    volatile bool frame_available;
-    volatile bool processing_frame;
+
+#ifdef MODBUS_DOUBLE_BUFFER
+    /* Two physical buffers; frame and _rx_frame always point to different ones */
+    uint8_t          _frames[2][MODBUS_MAX_FRAME_LENGTH];
+    uint8_t         *frame;         /* processing buffer (poll-side) */
+    uint8_t         *_rx_frame;     /* receive buffer   (ISR-side)   */
+    volatile uint16_t _rx_frame_len;
+    volatile bool     _rx_frame_ok;
+#else
+    uint8_t           frame[MODBUS_MAX_FRAME_LENGTH];
+    volatile bool     processing_frame; /* guards ISR during poll */
+#endif
+
+    volatile uint16_t frame_len;    /* length of the processing buffer */
+    volatile bool     frame_ok;
+    volatile bool     frame_available;
+
+    uint8_t response[MODBUS_MAX_FRAME_LENGTH]; /* avoids large stack allocation */
 } ModbusSlave;
 
 /*==============================
     Public API
 ==============================*/
-int modbus_slave_init(ModbusSlave *slave, const ModbusSlaveConfig *cfg);
+int  modbus_slave_init(ModbusSlave *slave, const ModbusSlaveConfig *cfg);
 void modbus_slave_rx_byte(ModbusSlave *slave, uint8_t byte);
+
 void modbus_slave_1_5t_elapsed(ModbusSlave *slave);
 void modbus_slave_3_5t_elapsed(ModbusSlave *slave);
+
 void modbus_slave_poll(ModbusSlave *slave);
 
 #ifdef __cplusplus

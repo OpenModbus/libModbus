@@ -17,7 +17,7 @@ BUILD_DIR := build
 TARGET := $(BUILD_DIR)/tests
 
 # --- Compiler settings ---
-CC := gcc
+CC     := gcc
 CFLAGS := -I$(SRC_DIR) -I$(UNITY_DIR) -I$(UNITY_FIXTURE_DIR) -I$(UNITY_MEMORY_DIR) -Wall -Wextra -g
 
 # --- Default target ---
@@ -27,9 +27,14 @@ all: test
 $(TARGET): $(SRC) $(TEST_SRC) $(UNITY_SRC) $(UNITY_FIXTURE_SRC) $(UNITY_MEMORY_SRC) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@
 
-# --- Run tests ---
+# --- Run tests (single-buffer mode) ---
 test: $(TARGET)
 	./$(TARGET)
+
+# --- Build and run tests in double-buffer mode ---
+test-double-buffer: $(BUILD_DIR)
+	$(CC) $(CFLAGS) -DMODBUS_DOUBLE_BUFFER $(SRC) $(TEST_SRC) $(UNITY_SRC) $(UNITY_FIXTURE_SRC) $(UNITY_MEMORY_SRC) -o $(BUILD_DIR)/tests_dbl
+	./$(BUILD_DIR)/tests_dbl
 
 # --- Create build directory if needed ---
 $(BUILD_DIR):
@@ -39,4 +44,4 @@ $(BUILD_DIR):
 clean:
 	rm -rf $(BUILD_DIR)
 
-.PHONY: all test clean
+.PHONY: all test test-double-buffer clean
