@@ -2,7 +2,7 @@
 #define TEST_HELPERS_H
 
 /*
- * Shared test utilities for OpenModbus test suite.
+ * Shared test utilities for libModbus test suite.
  *
  * All functions and variables are static so each translation unit gets
  * its own copy — no linkage conflicts across test files.

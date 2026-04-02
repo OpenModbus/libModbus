@@ -1,10 +1,10 @@
-# OpenModbus
+# libModbus
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![CI](https://github.com/sszczep/OpenModbus/actions/workflows/CI.yaml/badge.svg)](https://github.com/sszczep/OpenModbus/actions/workflows/CI.yaml)
-[![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)](https://github.com/sszczep/OpenModbus/actions)
+[![CI](https://github.com/OpenModbus/libModbus/actions/workflows/CI.yaml/badge.svg)](https://github.com/OpenModbus/libModbus/actions/workflows/CI.yaml)
+[![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)](https://github.com/OpenModbus/libModbus/actions)
 
-A lightweight, portable, and robust Modbus slave implementation written in C for embedded systems. OpenModbus provides a complete RTU protocol stack with minimal memory footprint and comprehensive test coverage.
+A lightweight, portable, and robust Modbus slave implementation written in C for embedded systems. libModbus provides a complete RTU protocol stack with minimal memory footprint and comprehensive test coverage.
 
 ## Features
 
@@ -44,8 +44,8 @@ A lightweight, portable, and robust Modbus slave implementation written in C for
 ### Installation
 
 ```bash
-git clone --recurse-submodules https://github.com/sszczep/OpenModbus.git
-cd OpenModbus
+git clone --recurse-submodules https://github.com/OpenModbus/libModbus.git
+cd libModbus
 ```
 
 ### Basic Usage
@@ -194,7 +194,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
 	__HAL_TIM_SET_COUNTER(&htim8, 0); // Reset the timer
 	timer_counter = 0;
 
-	modbus_slave_rx_byte(&modbus, uart_rx_buffer[0]); // Provide OpenModbus slave with the received byte
+	modbus_slave_rx_byte(&modbus, uart_rx_buffer[0]); // Provide libModbus slave with the received byte
 
 	HAL_UART_Receive_IT(&huart4, uart_rx_buffer, 1); // Start listening on the next byte
 }

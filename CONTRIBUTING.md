@@ -1,6 +1,6 @@
-# Contributing to OpenModbus
+# Contributing to libModbus
 
-Thank you for your interest in contributing to OpenModbus! This document provides guidelines and instructions for contributing to this project.
+Thank you for your interest in contributing to libModbus! This document provides guidelines and instructions for contributing to this project.
 
 ## Code of Conduct
 
@@ -39,8 +39,8 @@ We welcome suggestions for new features and improvements!
 
 1. **Fork the Repository**
    ```bash
-   git clone --recurse-submodules https://github.com/sszczep/OpenModbus.git
-   cd OpenModbus
+   git clone --recurse-submodules https://github.com/OpenModbus/libModbus.git
+   cd libModbus
    ```
 
 2. Create a Feature Branch
@@ -168,4 +168,4 @@ Types:
 
 - Contact maintainers for sensitive issues
 
-Thank you for contributing to OpenModbus! 🚀
+Thank you for contributing to libModbus! 🚀
