@@ -75,6 +75,22 @@ typedef ModbusExceptionCode (*ModbusReadWriteMultipleRegistersCb)(
     const uint8_t *write_data, uint8_t *read_data
 );
 
+typedef ModbusExceptionCode (*ModbusUserFunctionCb)(
+    uint8_t function_code,
+    const uint8_t *request,
+    uint16_t request_len,
+    uint8_t *response,
+    uint16_t response_max,
+    uint16_t *response_len,
+    bool *send_response,
+    void *user_ctx
+);
+
+typedef struct {
+    uint8_t function_code;
+    ModbusUserFunctionCb handler;
+} ModbusUserFunctionHandler;
+
 /*==============================
     Configuration
 ==============================*/
@@ -82,6 +98,10 @@ typedef struct {
     uint8_t address;
 
     void (*write)(const uint8_t *data, uint16_t length);
+
+    void *user_ctx;
+    const ModbusUserFunctionHandler *user_functions;
+    uint8_t user_function_count;
 
     ModbusReadCoilsCb                   read_coils;
     ModbusReadDiscreteInputsCb          read_discrete_inputs;

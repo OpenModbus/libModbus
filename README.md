@@ -114,6 +114,13 @@ typedef struct {
     
     // Required: Transmit callback
     void (*write)(const uint8_t *data, uint16_t length);
+
+    // Optional context pointer passed to user-defined function callbacks
+    void *user_ctx;
+
+    // Optional user-defined function handlers
+    const ModbusUserFunctionHandler *user_functions;
+    uint8_t user_function_count;
     
     // Optional callbacks for supported functions
     ModbusReadCoilsCb                   read_coils;
@@ -128,6 +135,54 @@ typedef struct {
     ModbusReadWriteMultipleRegistersCb  read_write_multiple_registers;
 } ModbusSlaveConfig;
 ```
+
+### User-Defined Functions
+
+Unknown function codes can be handled by registering a small dispatch table:
+
+```c
+static ModbusExceptionCode custom_handler(
+    uint8_t function_code,
+    const uint8_t *request,
+    uint16_t request_len,
+    uint8_t *response,
+    uint16_t response_max,
+    uint16_t *response_len,
+    bool *send_response,
+    void *user_ctx
+) {
+    (void)function_code;
+    (void)user_ctx;
+
+    if (request_len != 2u) return MODBUS_EX_ILLEGAL_DATA_VALUE;
+    if (response_max < 2u) return MODBUS_EX_SLAVE_DEVICE_FAILURE;
+
+    response[0] = request[0];
+    response[1] = request[1];
+    *response_len = 2u;
+    *send_response = true;
+    return MODBUS_EX_NONE;
+}
+
+static const ModbusUserFunctionHandler user_functions[] = {
+    { 0x41u, custom_handler },
+};
+
+ModbusSlaveConfig config = {
+    .address = 0x01,
+    .write = transmit_data,
+    .user_functions = user_functions,
+    .user_function_count = sizeof(user_functions) / sizeof(user_functions[0]),
+};
+```
+
+The callback receives only the request payload after the function code. It writes
+only the response payload after the function code. libModbus still adds the
+slave address, function code, CRC, and exception response framing.
+
+Set `*send_response = false` when a user-defined function should execute without
+replying. If the handler does not change it, the default behavior is to send a
+normal response.
 
 ## Building and Testing
 

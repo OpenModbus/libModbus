@@ -149,6 +149,51 @@ static bool is_read_fc(uint8_t fc) {
            fc == MODBUS_FC_READ_WRITE_MULTIPLE_REGS;
 }
 
+static ModbusExceptionCode handle_user_function(ModbusSlave *slave,
+                                                uint8_t *response_pdu,
+                                                uint16_t *response_len,
+                                                bool *send_response) {
+    uint8_t fc = slave->frame[1];
+
+    *send_response = true;
+
+    if (!slave->config.user_functions) return MODBUS_EX_ILLEGAL_FUNCTION;
+
+    for (uint8_t i = 0; i < slave->config.user_function_count; i++) {
+        const ModbusUserFunctionHandler *user_fn = &slave->config.user_functions[i];
+        if (user_fn->function_code != fc) continue;
+        if (!user_fn->handler) return MODBUS_EX_ILLEGAL_FUNCTION;
+
+        uint16_t user_response_len = 0;
+        ModbusExceptionCode ex = user_fn->handler(
+            fc,
+            &slave->frame[2],
+            (uint16_t)(slave->frame_len - 4u),
+            &response_pdu[1],
+            (uint16_t)(MODBUS_MAX_PDU_LENGTH - 1u),
+            &user_response_len,
+            send_response,
+            slave->config.user_ctx
+        );
+
+        if (ex != MODBUS_EX_NONE) return ex;
+        if (!*send_response) {
+            *response_len = 0u;
+            return MODBUS_EX_NONE;
+        }
+
+        if (user_response_len > (uint16_t)(MODBUS_MAX_PDU_LENGTH - 1u)) {
+            return MODBUS_EX_SLAVE_DEVICE_FAILURE;
+        }
+
+        response_pdu[0] = fc;
+        *response_len = (uint16_t)(1u + user_response_len);
+        return MODBUS_EX_NONE;
+    }
+
+    return MODBUS_EX_ILLEGAL_FUNCTION;
+}
+
 static void modbus_process_frame(ModbusSlave *slave) {
     if (modbus_validate_frame(slave) != 0) return;
 
@@ -162,6 +207,7 @@ static void modbus_process_frame(ModbusSlave *slave) {
     uint16_t  response_len = 0;
 
     ModbusExceptionCode ex_code = MODBUS_EX_NONE;
+    bool send_response = true;
 
     switch (request[1]) {
         case MODBUS_FC_READ_COILS:
@@ -195,11 +241,13 @@ static void modbus_process_frame(ModbusSlave *slave) {
             ex_code = handle_read_write_multiple_registers(slave, response_pdu, &response_len);
             break;
         default:
-            ex_code = MODBUS_EX_ILLEGAL_FUNCTION;
+            ex_code = handle_user_function(slave, response_pdu, &response_len, &send_response);
             break;
     }
 
     if (request[0] == 0x00) return; /* broadcast — no response */
+
+    if (!send_response) return;
 
     response[0] = request[0];
     response_len += 1;

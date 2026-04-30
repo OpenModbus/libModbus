@@ -170,6 +170,15 @@ TEST_GROUP_RUNNER(modbus_integration) {
     RUN_TEST_CASE(modbus_integration, test_consecutive_frames);
 }
 
+TEST_GROUP_RUNNER(modbus_user_function) {
+    RUN_TEST_CASE(modbus_user_function, test_user_function_valid_response);
+    RUN_TEST_CASE(modbus_user_function, test_unregistered_user_function_returns_illegal_function);
+    RUN_TEST_CASE(modbus_user_function, test_user_function_exception_response);
+    RUN_TEST_CASE(modbus_user_function, test_broadcast_user_function_executes_without_response);
+    RUN_TEST_CASE(modbus_user_function, test_user_function_can_suppress_response);
+    RUN_TEST_CASE(modbus_user_function, test_oversize_user_response_returns_device_failure);
+}
+
 static void run_all_tests(void)
 {
     RUN_TEST_GROUP(modbus_crc16);
@@ -187,6 +196,7 @@ static void run_all_tests(void)
     RUN_TEST_GROUP(modbus_handler_mask_write_register);
     RUN_TEST_GROUP(modbus_handler_read_write_multiple_registers);
     RUN_TEST_GROUP(modbus_integration);
+    RUN_TEST_GROUP(modbus_user_function);
 }
 
 int main(int argc, const char *argv[])
