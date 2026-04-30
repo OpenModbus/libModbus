@@ -146,7 +146,8 @@ static bool is_read_fc(uint8_t fc) {
            fc == MODBUS_FC_READ_DISCRETE_INPUTS    ||
            fc == MODBUS_FC_READ_HOLDING_REGISTERS  ||
            fc == MODBUS_FC_READ_INPUT_REGISTERS    ||
-           fc == MODBUS_FC_READ_WRITE_MULTIPLE_REGS;
+           fc == MODBUS_FC_READ_WRITE_MULTIPLE_REGS ||
+           fc == MODBUS_FC_ENCAPSULATED_INTERFACE_TRANSPORT;
 }
 
 static ModbusExceptionCode handle_user_function(ModbusSlave *slave,
@@ -239,6 +240,9 @@ static void modbus_process_frame(ModbusSlave *slave) {
             break;
         case MODBUS_FC_READ_WRITE_MULTIPLE_REGS:
             ex_code = handle_read_write_multiple_registers(slave, response_pdu, &response_len);
+            break;
+        case MODBUS_FC_ENCAPSULATED_INTERFACE_TRANSPORT:
+            ex_code = handle_read_device_identification(slave, response_pdu, &response_len);
             break;
         default:
             ex_code = handle_user_function(slave, response_pdu, &response_len, &send_response);

@@ -15,6 +15,25 @@ extern "C" {
 #define MODBUS_MAX_PDU_LENGTH   253
 #define MODBUS_FC_EXCEPTION_MASK 0x80
 
+#define MODBUS_MEI_TYPE_READ_DEVICE_ID 0x0E
+
+#define MODBUS_READ_DEVICE_ID_BASIC      0x01
+#define MODBUS_READ_DEVICE_ID_REGULAR    0x02
+#define MODBUS_READ_DEVICE_ID_EXTENDED   0x03
+#define MODBUS_READ_DEVICE_ID_INDIVIDUAL 0x04
+
+#define MODBUS_DEVICE_ID_VENDOR_NAME          0x00
+#define MODBUS_DEVICE_ID_PRODUCT_CODE         0x01
+#define MODBUS_DEVICE_ID_MAJOR_MINOR_REVISION 0x02
+#define MODBUS_DEVICE_ID_VENDOR_URL           0x03
+#define MODBUS_DEVICE_ID_PRODUCT_NAME         0x04
+#define MODBUS_DEVICE_ID_MODEL_NAME           0x05
+#define MODBUS_DEVICE_ID_USER_APPLICATION     0x06
+
+#define MODBUS_DEVICE_ID_CONFORMITY_BASIC_INDIVIDUAL    0x81
+#define MODBUS_DEVICE_ID_CONFORMITY_REGULAR_INDIVIDUAL  0x82
+#define MODBUS_DEVICE_ID_CONFORMITY_EXTENDED_INDIVIDUAL 0x83
+
 /*==============================
     Modbus state machine
 ==============================*/
@@ -42,6 +61,8 @@ typedef enum {
 
     MODBUS_FC_MASK_WRITE_REGISTER       = 0x16,
     MODBUS_FC_READ_WRITE_MULTIPLE_REGS  = 0x17,
+
+    MODBUS_FC_ENCAPSULATED_INTERFACE_TRANSPORT    = 0x2B,
 } ModbusFunctionCode;
 
 /*==============================
@@ -91,6 +112,11 @@ typedef struct {
     ModbusUserFunctionCb handler;
 } ModbusUserFunctionHandler;
 
+typedef struct {
+    uint8_t object_id;
+    const char *value;
+} ModbusDeviceIdObject;
+
 /*==============================
     Configuration
 ==============================*/
@@ -102,6 +128,9 @@ typedef struct {
     void *user_ctx;
     const ModbusUserFunctionHandler *user_functions;
     uint8_t user_function_count;
+
+    const ModbusDeviceIdObject *device_id_objects;
+    uint8_t device_id_object_count;
 
     ModbusReadCoilsCb                   read_coils;
     ModbusReadDiscreteInputsCb          read_discrete_inputs;

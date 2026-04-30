@@ -19,6 +19,7 @@ A lightweight, portable, and robust Modbus slave implementation written in C for
   - Write Multiple Registers (0x10)
   - Mask Write Register (0x16)
   - Read/Write Multiple Registers (0x17)
+  - Read Device Identification (0x2B / MEI 0x0E)
 
 🚀 **Optimized for Embedded Systems**
   - Minimal memory footprint
@@ -121,6 +122,10 @@ typedef struct {
     // Optional user-defined function handlers
     const ModbusUserFunctionHandler *user_functions;
     uint8_t user_function_count;
+
+    // Optional Read Device Identification objects
+    const ModbusDeviceIdObject *device_id_objects;
+    uint8_t device_id_object_count;
     
     // Optional callbacks for supported functions
     ModbusReadCoilsCb                   read_coils;
@@ -135,6 +140,32 @@ typedef struct {
     ModbusReadWriteMultipleRegistersCb  read_write_multiple_registers;
 } ModbusSlaveConfig;
 ```
+
+### Read Device Identification
+
+Read Device Identification (`0x2B / MEI 0x0E`) is configured with a static object
+table. Values are sent as ASCII strings.
+
+```c
+static const ModbusDeviceIdObject device_id[] = {
+    { MODBUS_DEVICE_ID_VENDOR_NAME,          "OpenModbus" },
+    { MODBUS_DEVICE_ID_PRODUCT_CODE,         "ExampleBoard" },
+    { MODBUS_DEVICE_ID_MAJOR_MINOR_REVISION, "1.0" },
+    { MODBUS_DEVICE_ID_PRODUCT_NAME,         "Example Modbus Device" },
+};
+
+ModbusSlaveConfig config = {
+    .address = 0x01,
+    .write = transmit_data,
+    .device_id_objects = device_id,
+    .device_id_object_count = sizeof(device_id) / sizeof(device_id[0]),
+};
+```
+
+The first three objects are the mandatory Basic Device Identification objects
+from the Modbus specification. The library also supports individual object
+access and segmented stream responses when the full list does not fit into one
+Modbus PDU.
 
 ### User-Defined Functions
 

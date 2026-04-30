@@ -157,6 +157,20 @@ TEST_GROUP_RUNNER(modbus_handler_read_write_multiple_registers) {
     RUN_TEST_CASE(modbus_handler_read_write_multiple_registers, test_read_write_multiple_registers_callback_device_failure);
 }
 
+TEST_GROUP_RUNNER(modbus_handler_read_device_identification) {
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_read_basic_device_id);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_read_regular_starts_at_requested_object);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_read_extended_includes_private_objects);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_read_individual_object);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_unknown_stream_object_restarts_from_zero);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_unknown_individual_object_returns_illegal_address);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_invalid_read_device_id_code_returns_illegal_value);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_unsupported_mei_type_returns_illegal_function);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_unconfigured_device_id_returns_illegal_function);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_broadcast_read_device_id_is_ignored);
+    RUN_TEST_CASE(modbus_handler_read_device_identification, test_stream_response_uses_more_follows_when_objects_do_not_fit);
+}
+
 TEST_GROUP_RUNNER(modbus_integration) {
     RUN_TEST_CASE(modbus_integration, test_complete_frame_processing);
     RUN_TEST_CASE(modbus_integration, test_response_crc_valid);
@@ -195,6 +209,7 @@ static void run_all_tests(void)
     RUN_TEST_GROUP(modbus_handler_write_multiple_registers);
     RUN_TEST_GROUP(modbus_handler_mask_write_register);
     RUN_TEST_GROUP(modbus_handler_read_write_multiple_registers);
+    RUN_TEST_GROUP(modbus_handler_read_device_identification);
     RUN_TEST_GROUP(modbus_integration);
     RUN_TEST_GROUP(modbus_user_function);
 }

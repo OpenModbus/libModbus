@@ -20,5 +20,6 @@ ModbusExceptionCode handle_write_multiple_registers(ModbusSlave *slave, uint8_t 
 
 ModbusExceptionCode handle_mask_write_register(ModbusSlave *slave, uint8_t *response, uint16_t *response_len);
 ModbusExceptionCode handle_read_write_multiple_registers(ModbusSlave *slave, uint8_t *response, uint16_t *response_len);
+ModbusExceptionCode handle_read_device_identification(ModbusSlave *slave, uint8_t *response, uint16_t *response_len);
 
 #endif /* MODBUS_SLAVE_HANDLERS_H */
